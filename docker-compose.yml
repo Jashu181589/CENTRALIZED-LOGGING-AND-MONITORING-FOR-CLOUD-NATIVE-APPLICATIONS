@@ -1,0 +1,112 @@
+version: '3.8'
+
+services:
+  service-a:
+    build: ./service-a
+    container_name: service-a
+    ports:
+      - "3000:3000"
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: fluentd:24224
+        tag: service-a
+        fluentd-async: "true"
+        fluentd-retry-wait: "1s"
+        fluentd-max-retries: "5"
+    depends_on:
+      - fluentd
+    restart: unless-stopped
+
+  service-b:
+    build: ./service-b
+    container_name: service-b
+    ports:
+      - "3001:3001"
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: fluentd:24224
+        tag: service-b
+        fluentd-async: "true"
+        fluentd-retry-wait: "1s"
+        fluentd-max-retries: "5"
+    depends_on:
+      - fluentd
+    restart: unless-stopped
+
+  service-c:
+    build: ./service-c
+    container_name: service-c
+    ports:
+      - "3002:3002"
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: fluentd:24224
+        tag: service-c
+        fluentd-async: "true"
+        fluentd-retry-wait: "1s"
+        fluentd-max-retries: "5"
+    depends_on:
+      - fluentd
+    restart: unless-stopped
+
+  fluentd:
+    build: ./fluentd
+    container_name: fluentd
+    ports:
+      - "24224:24224"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    restart: unless-stopped
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.10.2
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    container_name: backend
+    ports:
+      - "4000:4000"
+    depends_on:
+      - elasticsearch
+      - prometheus
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    ports:
+      - "3030:3000"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  elasticsearch-data:
+    driver: local
